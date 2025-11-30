@@ -1,0 +1,15 @@
+.env
+# Docker volumes are external; don’t version data
+# (nothing to ignore here because we used named volumes)
+*.sql
+*.sql.gz
+
+# Docker data
+db_data/
+wp_data/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+
+compose.dev.yml

@@ -1,0 +1,85 @@
+services:
+  db:
+    image: mariadb:10.11
+    container_name: bm_db
+    command: --transaction-isolation=READ-COMMITTED --innodb-buffer-pool-size=256M
+    environment:
+      MYSQL_DATABASE: ${WORDPRESS_DB_NAME}
+      MYSQL_USER: ${WORDPRESS_DB_USER}
+      MYSQL_PASSWORD: ${WORDPRESS_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+    restart: unless-stopped
+    networks: [reverse-proxy]
+
+  wordpress:
+    image: wordpress:6.8.3-php8.3-apache
+    container_name: bm_wp
+    depends_on:
+      - db
+    expose:
+      - "80"
+    environment:
+      # Database
+      WORDPRESS_DB_HOST: bm_db:3306
+      WORDPRESS_DB_NAME: ${WORDPRESS_DB_NAME}
+      WORDPRESS_DB_USER: ${WORDPRESS_DB_USER}
+      WORDPRESS_DB_PASSWORD: ${WORDPRESS_DB_PASSWORD}
+
+      # nginx-proxy + acme-companion
+      VIRTUAL_HOST: ${DOMAIN}
+      LETSENCRYPT_HOST: ${DOMAIN}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
+      VIRTUAL_PORT: 80  # explicit for clarity
+
+      # Force canonical HTTPS URL inside WP
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', 'https://${DOMAIN}');
+        define('WP_SITEURL', 'https://${DOMAIN}');
+        define('FORCE_SSL_ADMIN', true);
+        if (isset($$_SERVER['HTTP_X_FORWARDED_PROTO']) && $$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
+          $$_SERVER['HTTPS'] = 'on';
+        }
+    volumes:
+      - wp_data:/var/www/html
+    restart: unless-stopped
+    networks: [reverse-proxy]
+
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:1.6
+    container_name: bm_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - /srv/projects/reverse-proxy/certs:/etc/nginx/certs
+      - /srv/projects/reverse-proxy/vhost.d:/etc/nginx/vhost.d
+      - /srv/projects/reverse-proxy/html:/usr/share/nginx/html
+    restart: unless-stopped
+    networks: [reverse-proxy]
+
+  letsencrypt:
+    image: nginxproxy/acme-companion:2.4
+    container_name: bm_letsencrypt
+    environment:
+      # Match the *container_name* of nginx-proxy
+      NGINX_PROXY_CONTAINER: bm_nginx
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /srv/projects/reverse-proxy/certs:/etc/nginx/certs
+      - /srv/projects/reverse-proxy/vhost.d:/etc/nginx/vhost.d
+      - /srv/projects/reverse-proxy/html:/usr/share/nginx/html
+    depends_on:
+      - nginx-proxy
+    restart: unless-stopped
+    networks: [reverse-proxy]
+
+volumes:
+  db_data:
+  wp_data:
+
+networks:
+  reverse-proxy:
+    external: true

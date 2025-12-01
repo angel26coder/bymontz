@@ -11,7 +11,7 @@ services:
     volumes:
       - db_data:/var/lib/mysql
     restart: unless-stopped
-    networks: [reverse-proxy]
+    networks: [internal]
 
   wordpress:
     image: wordpress:6.8.3-php8.3-apache
@@ -44,42 +44,15 @@ services:
     volumes:
       - wp_data:/var/www/html
     restart: unless-stopped
-    networks: [reverse-proxy]
-
-  nginx-proxy:
-    image: nginxproxy/nginx-proxy:1.6
-    container_name: bm_nginx
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - /var/run/docker.sock:/tmp/docker.sock:ro
-      - /srv/projects/reverse-proxy/certs:/etc/nginx/certs
-      - /srv/projects/reverse-proxy/vhost.d:/etc/nginx/vhost.d
-      - /srv/projects/reverse-proxy/html:/usr/share/nginx/html
-    restart: unless-stopped
-    networks: [reverse-proxy]
-
-  letsencrypt:
-    image: nginxproxy/acme-companion:2.4
-    container_name: bm_letsencrypt
-    environment:
-      # Match the *container_name* of nginx-proxy
-      NGINX_PROXY_CONTAINER: bm_nginx
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /srv/projects/reverse-proxy/certs:/etc/nginx/certs
-      - /srv/projects/reverse-proxy/vhost.d:/etc/nginx/vhost.d
-      - /srv/projects/reverse-proxy/html:/usr/share/nginx/html
-    depends_on:
-      - nginx-proxy
-    restart: unless-stopped
-    networks: [reverse-proxy]
+    networks:
+      - internal
+      - reverse-proxy
 
 volumes:
   db_data:
   wp_data:
 
 networks:
+  internal:
   reverse-proxy:
     external: true
